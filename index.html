@@ -289,7 +289,7 @@ let hintT;function hint(t){const h=$('#hint');h.textContent=t;h.style.opacity=1;
 const buzz=ms=>navigator.vibrate&&navigator.vibrate(ms);
 
 /* ---------- gestures (Mac trackpad style) ---------- */
-const HOLD=420,MOVE=10;
+const HOLD=420,MOVE=10,SETTLE=110;
 let g=null,lastTap={t:0,x:0,y:0,n:0},moveAcc=[0,0],moveTimer=null;
 function moveFlush(){if(moveAcc[0]||moveAcc[1]){send({type:'moveby',dx:Math.round(moveAcc[0]*10)/10,dy:Math.round(moveAcc[1]*10)/10});moveAcc=[0,0]}moveTimer=null}
 function queueMove(dx,dy){moveAcc[0]+=dx;moveAcc[1]+=dy;if(!moveTimer)moveTimer=setTimeout(moveFlush,35)}
@@ -339,19 +339,22 @@ function multiGesture(g){const n=Math.min(g.n,5),dx=g.cx-g.sx,dy=g.cy-g.sy,dist=
 
 stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});stopMomentum();
   if(pts.size==1){const now=Date.now();
-    g={kind:'one',sx:e.clientX,sy:e.clientY,lx:e.clientX,ly:e.clientY,lt:performance.now(),t:now,moved:false,drag:false,held:false,
+    g={kind:'one',t0:performance.now(),sx:e.clientX,sy:e.clientY,lx:e.clientX,ly:e.clientY,lt:performance.now(),t:now,moved:false,drag:false,held:false,
        tapDrag:S.mode=='pad'&&now-lastTap.t<300}; // tap, then touch-and-move = drag (like Mac "tap to drag")
     g.timer=setTimeout(()=>{if(!g||g.moved)return;g.held=true;buzz(15);hint('Move to drag · release for right-click')},HOLD);}
-  else if(pts.size>=3){clearTimeout(g&&g.timer);if(g&&g.drag)send({type:'up'});if(g&&g.kind=='two'&&g.mode=='scroll')scrollEnd(false);
+  else if(pts.size>=3){clearTimeout(g&&g.timer);if(g&&g.drag)send({type:'up'});
+    if(g&&g.kind=='one'&&g.moved&&!g.drag&&S.mode=='touch'&&V.s==1)scrollEnd(false);
+    if(g&&g.kind=='two'){if(g.mode=='scroll'&&!g.edge)scrollEnd(false);if(S.mode=='touch'){V.s=g.s;V.x=g.vx;V.y=g.vy;applyV();showCur()}}
     const c=centroid();if(!g||g.kind!='multi')g={kind:'multi',n:0,t:Date.now()};g.n=Math.max(g.n,pts.size);
     g.sx=c[0];g.sy=c[1];g.cx=c[0];g.cy=c[1];g.sp0=g.sp1=spread()||1;}
   else if(pts.size==2){clearTimeout(g&&g.timer);if(g&&g.drag)send({type:'up'});if(g&&g.kind=='one'&&g.moved&&!g.drag&&S.mode=='touch'&&V.s==1)scrollEnd(false);
     const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),r=stage.getBoundingClientRect();
-    g={kind:'two',d,zd:d,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,s:V.s,vx:V.x,vy:V.y,t:Date.now(),moved:false,
+    g={kind:'two',t0:performance.now(),d,zd:d,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,s:V.s,vx:V.x,vy:V.y,t:Date.now(),moved:false,
        edge:Math.max(a.x,b.x)>r.right-28}}});
 
 stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!g)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(g.kind=='one'){const dx=e.clientX-g.lx,dy=e.clientY-g.ly,now=performance.now(),dt=Math.max(1,now-g.lt);
+    if(!g.moved&&!g.held&&!g.tapDrag&&now-g.t0<SETTLE){g.sx=g.lx=e.clientX;g.sy=g.ly=e.clientY;g.lt=now;return}
     if(!g.moved&&Math.hypot(e.clientX-g.sx,e.clientY-g.sy)>MOVE){g.moved=true;clearTimeout(g.timer);
       if(g.held||g.tapDrag){g.drag=true;buzz(10);
         if(S.mode=='touch'){const [rx,ry]=rel(g.sx,g.sy);send({type:'down',x:rx,y:ry})}else{moveFlush();send({type:'down'})}}
@@ -365,6 +368,7 @@ stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!g)return;pts
     g.lx=e.clientX;g.ly=e.clientY;g.lt=now;}
   else if(g.kind=='multi'){const c=centroid();g.cx=c[0];g.cy=c[1];if(pts.size>=g.n)g.sp1=spread()||1}
   else if(g.kind=='two'&&pts.size==2){const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+    if(!g.moved&&performance.now()-g.t0<SETTLE){g.d=g.zd=d;g.cx=cx;g.cy=cy;return}
     if(!g.moved&&(Math.abs(d-g.d)>16||Math.hypot(cx-g.cx,cy-g.cy)>MOVE)){g.moved=true;
       g.mode=Math.abs(d-g.d)>16?'zoom':'scroll';if(g.mode=='scroll'&&!g.edge)scrollStart();g.st=performance.now();g.sx=cx;g.sy=cy}
     if(!g.moved)return;
@@ -401,6 +405,10 @@ function end(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!g)re
     else if(g.mode=='scroll')scrollEnd(true);}
   if(g&&g.kind=='two'&&pts.size==0)g=null}
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+// Stop the phone browser's own gestures (page zoom, double-tap zoom, iOS 3-finger undo)
+// so every finger goes to the Mac and nothing gets cancelled halfway.
+['touchstart','touchmove','touchend'].forEach(t=>stage.addEventListener(t,e=>{if(e.cancelable)e.preventDefault()},{passive:false}));
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
 stage.addEventListener('dblclick',e=>e.preventDefault());
 window.addEventListener('resize',()=>layout());
 
