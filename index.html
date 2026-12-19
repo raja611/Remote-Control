@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0d10">
+<title>Mac Remote</title>
+<style>
+:root{--bg:#0b0d10;--panel:#15181d;--key:#22262d;--keyhi:#2d323b;--txt:#e8eaed;--dim:#8a919c;--acc:#4f8cff;--ok:#34c759;--bad:#ff453a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.2 -apple-system,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;left:0;right:0;top:0;display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid #000}
+#dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+#dot.ok{background:var(--ok)}#dot.bad{background:var(--bad)}
+#stat{color:var(--dim);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg{display:flex;background:var(--key);border-radius:8px;padding:2px}
+.seg button{background:none;border:0;color:var(--dim);padding:5px 10px;border-radius:6px;font-size:13px}
+.seg button.on{background:var(--acc);color:#fff}
+.ib{background:var(--key);border:0;color:var(--txt);border-radius:8px;padding:6px 9px;font-size:15px}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center;background:#000}
+#wrap{position:relative;transform-origin:0 0;will-change:transform;line-height:0}
+#scr{display:block;pointer-events:none}
+#stage{min-height:0}
+/* compact controls when the phone keyboard is open or in landscape */
+body.compact header{padding:3px 8px}
+body.compact #stat{font-size:11px}
+body.compact .k{height:30px;font-size:13px;min-width:36px}
+body.compact .row{margin-bottom:3px}
+body.compact footer{padding:3px 4px 1px}
+body.compact .seg button{padding:3px 8px}
+body.compact #morePanel{display:none}
+footer{display:none}
+body.showkeys footer,body.kbopen footer{display:block}
+body.kbopen:not(.showkeys) footer .row:not(:first-child){display:none}
+.ib.on{background:var(--acc);color:#fff}
+#mac .sheet{max-height:78vh;overflow-y:auto}
+#mac h4{margin:14px 0 6px;font-size:12px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#mac .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
+#mac .grid .k{min-width:0;font-size:13px;height:40px;padding:0 4px}
+#mac .grid.fk{grid-template-columns:repeat(6,1fr)}
+.help{color:var(--dim);font-size:12px;line-height:1.6}
+.help b{color:var(--txt);font-weight:500}
+@media (orientation:landscape) and (max-height:520px){header{padding:3px 8px}.k{height:30px;font-size:13px}.row{margin-bottom:3px}footer{padding:3px 4px 1px}}
+#cur{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1.5px #000;pointer-events:none;display:none}
+#ripple{position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(79,140,255,.45);pointer-events:none;opacity:0;transition:opacity .35s,transform .35s}
+#hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(0,0,0,.75);padding:6px 12px;border-radius:14px;font-size:12px;pointer-events:none;opacity:0;transition:opacity .25s}
+#empty{position:absolute;color:var(--dim);text-align:center;padding:20px}
+footer{background:var(--panel);border-top:1px solid #000;padding:6px 6px 4px}
+.row{display:flex;gap:5px;margin-bottom:5px;overflow-x:auto;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.k{flex:1 0 auto;min-width:42px;height:38px;background:var(--key);color:var(--txt);border:0;border-radius:8px;font-size:15px;padding:0 10px}
+.k:active{background:var(--keyhi)}
+.k.mod.on{background:var(--acc);color:#fff}
+.k.wide{flex:2 0 auto}
+#kb{position:fixed;left:0;top:0;width:10px;height:10px;opacity:0;font-size:16px}
+.panel{display:none}.panel.show{display:flex}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;z-index:5}
+.overlay.show{display:flex}
+.overlay .sheet{background:var(--panel);width:100%;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 10px;font-size:15px}
+.sheet label{display:block;color:var(--dim);margin:12px 0 6px;font-size:12px}
+.sheet textarea{resize:none;font-family:inherit}
+.sheet input[type=text],.sheet textarea{width:100%;background:var(--key);border:0;color:var(--txt);padding:10px;border-radius:8px;font-size:16px;user-select:text;-webkit-user-select:text}
+</style></head><body>
+
+<header>
+  <div id="dot"></div>
+  <div id="stat">Connecting…</div>
+  <div class="seg" id="mode"><button data-m="touch">Touch</button><button data-m="pad">Trackpad</button></div>
+  <button class="ib" id="keysBtn" title="Keys">▤</button>
+  <button class="ib" id="macBtn" title="Mac controls">✦</button>
+  <button class="ib" id="kbBtn" title="Keyboard">⌨︎</button>
+  <button class="ib" id="setBtn" title="Settings">⚙︎</button>
+</header>
+
+<div id="stage">
+  <div id="empty">Waiting for screen…</div>
+  <div id="wrap"><img id="scr" alt=""><div id="cur"></div><div id="ripple"></div></div>
+  <div id="hint"></div>
+</div>
+
+<footer>
+  <div class="row">
+    <button class="k mod" data-mod="cmd">⌘</button>
+    <button class="k mod" data-mod="ctrl">⌃</button>
+    <button class="k mod" data-mod="alt">⌥</button>
+    <button class="k mod" data-mod="shift">⇧</button>
+    <button class="k" data-key="esc">esc</button>
+    <button class="k" data-key="tab">⇥</button>
+    <button class="k" data-key="delete">⌫</button>
+    <button class="k" data-key="return">⏎</button>
+  </div>
+  <div class="row">
+    <button class="k" data-key="left">←</button>
+    <button class="k" data-key="up">↑</button>
+    <button class="k" data-key="down">↓</button>
+    <button class="k" data-key="right">→</button>
+    <button class="k" id="more">•••</button>
+  </div>
+  <div class="row panel" id="morePanel">
+    <button class="k" data-combo="cmd+c">Copy</button>
+    <button class="k" data-combo="cmd+v">Paste</button>
+    <button class="k" data-combo="cmd+z">Undo</button>
+    <button class="k" data-combo="cmd+a">All</button>
+    <button class="k" data-combo="cmd+tab">App ⇥</button>
+    <button class="k" data-combo="cmd+space">Spotlight</button>
+    <button class="k" data-sys="missioncontrol">Mission</button>
+    <button class="k" data-combo="cmd+w">Close</button>
+    <button class="k" data-combo="cmd+q">Quit</button>
+    <button class="k" data-combo="cmd+t">New tab</button>
+    <button class="k" data-combo="cmd+l">Address</button>
+    <button class="k" data-combo="cmd+r">Reload</button>
+    <button class="k" data-key="pageup">PgUp</button>
+    <button class="k" data-key="pagedown">PgDn</button>
+    <button class="k" data-key="home">Home</button>
+    <button class="k" data-key="end">End</button>
+  </div>
+</footer>
+
+<textarea id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+
+<div id="mac" class="overlay"><div class="sheet">
+  <div style="display:flex;align-items:center"><h3 style="flex:1;margin:0">Mac controls</h3><button class="k" data-close style="flex:0 0 auto">Done</button></div>
+  <h4>Media &amp; sound</h4>
+  <div class="grid">
+    <button class="k" data-media="prev">⏮</button><button class="k" data-media="play">⏯</button><button class="k" data-media="next">⏭</button>
+    <button class="k" data-media="mute">🔇 Mute</button><button class="k" data-media="voldown">🔉 −</button><button class="k" data-media="volup">🔊 +</button>
+  </div>
+  <h4>Brightness</h4>
+  <div class="grid">
+    <button class="k" data-media="brightdown">🔅 Screen −</button><button class="k" data-media="brightup">🔆 Screen +</button>
+    <button class="k" data-media="kbddown">⌨︎ Light −</button><button class="k" data-media="kbdup">⌨︎ Light +</button>
+  </div>
+  <h4>Windows &amp; spaces</h4>
+  <div class="grid">
+    <button class="k" data-sys="missioncontrol">Mission Control</button><button class="k" data-sys="appexpose">App windows</button>
+    <button class="k" data-sys="showdesktop">Show desktop</button><button class="k" data-sys="launchpad">Apps</button>
+    <button class="k" data-combo="ctrl+left">◀ Space</button><button class="k" data-combo="ctrl+right">Space ▶</button>
+    <button class="k" data-combo="cmd+tab">Next app</button><button class="k" data-combo="cmd+shift+tab">Prev app</button>
+    <button class="k" data-combo="cmd+`">Next window</button><button class="k" data-combo="cmd+m">Minimize</button>
+    <button class="k" data-combo="cmd+h">Hide app</button><button class="k" data-combo="ctrl+cmd+f">Full screen</button>
+    <button class="k" data-combo="cmd+w">Close</button><button class="k" data-combo="cmd+q">Quit app</button>
+  </div>
+  <h4>System</h4>
+  <div class="grid">
+    <button class="k" data-combo="cmd+space">Spotlight</button><button class="k" data-combo="ctrl+cmd+space">Emoji</button>
+    <button class="k" data-combo="cmd+shift+5">Screenshot</button><button class="k" data-combo="cmd+,">Settings</button>
+    <button class="k" data-combo="cmd+alt+esc">Force quit</button><button class="k" data-sys="sleepdisplay">Screen off</button>
+    <button class="k" data-sys="lock">🔒 Lock</button><button class="k" data-sys="notifications">Notifications</button><button class="k" data-combo="ctrl+cmd+d">Look up</button>
+  </div>
+  <h4>Editing</h4>
+  <div class="grid">
+    <button class="k" data-combo="cmd+c">Copy</button><button class="k" data-combo="cmd+x">Cut</button><button class="k" data-combo="cmd+v">Paste</button>
+    <button class="k" data-combo="cmd+z">Undo</button><button class="k" data-combo="cmd+shift+z">Redo</button><button class="k" data-combo="cmd+a">Select all</button>
+    <button class="k" data-combo="cmd+f">Find</button><button class="k" data-combo="cmd+s">Save</button><button class="k" data-combo="cmd+n">New</button>
+    <button class="k" data-key="fwddelete">⌦ Delete</button><button class="k" data-key="home">Home</button><button class="k" data-key="end">End</button>
+    <button class="k" data-key="pageup">Page ↑</button><button class="k" data-key="pagedown">Page ↓</button><button class="k" data-combo="cmd+left">Line start</button>
+    <button class="k" data-combo="cmd+right">Line end</button><button class="k" data-combo="alt+left">Word ◀</button><button class="k" data-combo="alt+right">Word ▶</button>
+  </div>
+  <h4>Browser</h4>
+  <div class="grid">
+    <button class="k" data-combo="cmd+t">New tab</button><button class="k" data-combo="cmd+l">Address bar</button><button class="k" data-combo="cmd+r">Reload</button>
+    <button class="k" data-combo="cmd+[">Back</button><button class="k" data-combo="cmd+]">Forward</button><button class="k" data-combo="cmd+shift+t">Reopen tab</button>
+    <button class="k" data-combo="ctrl+tab">Next tab</button><button class="k" data-combo="ctrl+shift+tab">Prev tab</button><button class="k" data-combo="cmd+=">Zoom +</button>
+  </div>
+  <h4>Function keys</h4>
+  <div class="grid fk">
+    <button class="k" data-key="f1">F1</button><button class="k" data-key="f2">F2</button><button class="k" data-key="f3">F3</button><button class="k" data-key="f4">F4</button><button class="k" data-key="f5">F5</button><button class="k" data-key="f6">F6</button>
+    <button class="k" data-key="f7">F7</button><button class="k" data-key="f8">F8</button><button class="k" data-key="f9">F9</button><button class="k" data-key="f10">F10</button><button class="k" data-key="f11">F11</button><button class="k" data-key="f12">F12</button>
+  </div>
+  <h4>Clipboard</h4>
+  <textarea id="clip" rows="3" placeholder="Text to put on the Mac clipboard, or press Get"></textarea>
+  <div class="grid" style="margin-top:6px">
+    <button class="k" id="clipSet">To Mac</button><button class="k" id="clipGet">Get from Mac</button><button class="k" id="clipType">Type it</button>
+  </div>
+  <h4>Open app or website</h4>
+  <div style="display:flex;gap:6px"><input type="text" id="openT" placeholder="Safari, Notes, or https://…"><button class="ib" id="openGo">Open</button></div>
+  <h4>Gestures</h4>
+  <div class="help">
+    <b>Trackpad mode</b> (like a Mac trackpad)<br>
+    1 finger: slide to move (faster swipe = further) · tap click · tap twice / three times for double / triple click · tap then touch-and-move to drag · hold to right-click<br>
+    2 fingers: scroll with momentum · tap right-click · pinch to zoom the app · quick sideways swipe back / forward · swipe in from the right edge for Notification Center<br>
+    <b>Touch mode</b>: tap where you want to click · swipe to scroll · pinch zooms your phone view<br>
+    <b>3 fingers</b>: tap Look up · ↑ Mission Control · ↓ App windows · ← → switch Space<br>
+    <b>4 fingers</b>: tap Spotlight · ↑ ↓ same as 3 · ← → switch app · pinch in Apps · spread out Show desktop<br>
+    <b>5 fingers</b>: tap Screenshot tool
+  </div>
+</div></div>
+
+<div id="settings" class="overlay"><div class="sheet">
+  <h3>Settings</h3>
+  <label>Image quality (less = less data)</label>
+  <div class="seg" id="qual"><button data-v="low">Low</button><button data-v="med">Medium</button><button data-v="high">High</button></div>
+  <label>Refresh when idle</label>
+  <div class="seg" id="rate"><button data-v="1000">1s</button><button data-v="2500">2.5s</button><button data-v="6000">6s</button><button data-v="0">Paused</button></div>
+  <label>Trackpad speed</label>
+  <div class="seg" id="speed"><button data-v="1.5">Slow</button><button data-v="2.5">Normal</button><button data-v="4">Fast</button></div>
+  <label>Send a block of text (pasted as typing)</label>
+  <div style="display:flex;gap:6px"><textarea id="bulk" rows="3" placeholder="Text to type on the Mac (Enter = new line)"></textarea><button class="ib" id="bulkGo">Send</button></div>
+  <div style="display:flex;gap:6px;margin-top:14px">
+    <button class="k" id="refresh">Refresh now</button>
+    <button class="k" id="close">Done</button>
+  </div>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const T=new URLSearchParams(location.search).get('t');
+const Q={low:[640,22],med:[960,35],high:[1400,55]};
+const S=Object.assign({mode:'touch',qual:'med',rate:'2500',speed:'2.5'},JSON.parse(localStorage.rc||'{}'));
+const save=()=>localStorage.rc=JSON.stringify(S);
+const img=$('#scr'),wrap=$('#wrap'),stage=$('#stage'),cur=$('#cur');
+let hash='',busy=false,bytes=0,lastOk=0,fastUntil=0,curPos=[.5,.5];
+
+/* ---------- segmented controls ---------- */
+function seg(id,key,cb){const el=$(id);
+  const paint=()=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.v||b.dataset.m)==S[key]));
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;S[key]=b.dataset.v||b.dataset.m;save();paint();cb&&cb()};paint();}
+seg('#mode','mode',()=>{hint(S.mode=='touch'?'Touch: tap to click, hold for right-click, hold+drag to drag':'Trackpad: slide to move, tap to click, 2 fingers to scroll');showCur()});
+seg('#qual','qual',()=>{hash='';pull()});seg('#rate','rate');seg('#speed','speed');
+
+/* ---------- networking (timeouts + retries so a stalled request never freezes the app) ---------- */
+async function req(url,opt={},ms=6000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{return await fetch(url,{...opt,signal:c.signal,cache:'no-store'})}finally{clearTimeout(t)}}
+let q=[],sending=false,fails=0;
+function send(a){q.push(a);flush();fastUntil=Date.now()+2500}
+async function flush(){if(sending||!q.length)return;sending=true;const b=q;q=[];
+  for(let tries=0;tries<3;tries++){
+    try{const r=await req('/action?t='+T,{method:'POST',body:JSON.stringify(b)},5000);
+      if(r.status==403){status('auth');break}if(r.ok){status(true);break}}
+    catch(e){status(false)}
+    await new Promise(r=>setTimeout(r,300*(tries+1)));}
+  sending=false;if(q.length)flush();else setTimeout(pull,150);}
+async function pull(){
+  if(busy||document.hidden)return;busy=true;const [w,ql]=Q[S.qual];
+  try{const r=await req(`/frame?t=${T}&w=${w}&q=${ql}&h=${hash}`,{},9000);
+    if(r.status==403){status('auth');return}
+    const c=r.headers.get('X-Cursor');if(c){curPos=c.split(',').map(Number);showCur()}
+    if(r.status==200){hash=r.headers.get('X-Hash');const b=await r.blob();bytes+=b.size;
+      const u=URL.createObjectURL(b),old=img.src;img.onload=()=>{old&&URL.revokeObjectURL(old);$('#empty').style.display='none';fit()};img.src=u}
+    status(r.ok);
+  }catch(e){status(false)}finally{busy=false}}
+function status(ok){
+  if(ok===true)fails=0;else if(ok!=='auth')fails++;
+  const bad=ok==='auth'||fails>=2; // ignore a single blip
+  $('#dot').className=ok===true||!bad?'ok':'bad';if(ok===true)lastOk=Date.now();
+  const label=ok==='auth'?'Wrong token – use the link from server.log':bad?'Reconnecting…':'Connected';
+  $('#stat').textContent=label+' · '+(bytes/1048576).toFixed(1)+' MB';}
+(function loop(){const fast=Date.now()<fastUntil;
+  let ms=fast?350:+S.rate; if(fails>=2)ms=Math.min(8000,1000*fails); // back off while offline
+  if(ms||fast)pull();setTimeout(loop,ms||1000)})();
+const wake=()=>{if(!document.hidden){hash='';fails=0;busy=false;pull()}};
+document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);window.addEventListener('pageshow',wake);
+
+/* ---------- layout: always fit the whole Mac screen in the space left above the keyboard ---------- */
+const vv=window.visualViewport;
+function layout(){const h=vv?vv.height:innerHeight;
+  document.body.style.height=h+'px';
+  if(vv)document.body.style.top=vv.offsetTop+'px';
+  const kbUp=kbOpen||(vv&&vv.height<innerHeight*0.8); // keyboard detected by viewport shrinking
+  document.body.classList.toggle('compact',kbUp||h<520);
+  document.body.classList.toggle('kbopen',!!kbOpen);
+  fit();}
+function fit(){if(!img.naturalWidth)return;const r=stage.getBoundingClientRect();
+  const s=Math.min(r.width/img.naturalWidth,r.height/img.naturalHeight);
+  img.style.width=Math.floor(img.naturalWidth*s)+'px';img.style.height=Math.floor(img.naturalHeight*s)+'px';
+  applyV();showCur();}
+if(vv){vv.addEventListener('resize',layout);vv.addEventListener('scroll',layout)}
+window.addEventListener('orientationchange',()=>setTimeout(layout,300));
+$('#keysBtn').onclick=()=>{document.body.classList.toggle('showkeys');$('#keysBtn').classList.toggle('on',document.body.classList.contains('showkeys'));layout()};
+
+/* ---------- view transform (pinch zoom / pan) ---------- */
+let V={s:1,x:0,y:0};
+function applyV(){const r=stage.getBoundingClientRect(),w=wrap.offsetWidth*V.s,h=wrap.offsetHeight*V.s;
+  const bx=(r.width-wrap.offsetWidth)/2,by=(r.height-wrap.offsetHeight)/2; // base offset from flex centering
+  if(V.s<=1){V.s=1;V.x=0;V.y=0}else{V.x=Math.min(-bx,Math.max(r.width-w-bx,V.x));V.y=Math.min(-by,Math.max(r.height-h-by,V.y));
+    if(h<r.height)V.y=(r.height-h)/2-by; if(w<r.width)V.x=(r.width-w)/2-bx;}
+  wrap.style.transform=`translate(${V.x}px,${V.y}px) scale(${V.s})`;}
+function rel(cx,cy){const r=img.getBoundingClientRect();return[(cx-r.left)/r.width,(cy-r.top)/r.height]}
+function showCur(){if(!img.naturalWidth)return;cur.style.display=S.mode=='pad'?'block':'none';
+  cur.style.left=curPos[0]*100+'%';cur.style.top=curPos[1]*100+'%';cur.style.transform=`scale(${1/V.s})`}
+function ripple(rx,ry){const p=$('#ripple');p.style.left=rx*100+'%';p.style.top=ry*100+'%';
+  p.style.transition='none';p.style.opacity=1;p.style.transform=`scale(${.4/V.s})`;
+  requestAnimationFrame(()=>{p.style.transition='';p.style.opacity=0;p.style.transform=`scale(${1.4/V.s})`})}
+let hintT;function hint(t){const h=$('#hint');h.textContent=t;h.style.opacity=1;clearTimeout(hintT);hintT=setTimeout(()=>h.style.opacity=0,2200)}
+const buzz=ms=>navigator.vibrate&&navigator.vibrate(ms);
+
+/* ---------- gestures (Mac trackpad style) ---------- */
+const HOLD=420,MOVE=10;
+let g=null,lastTap={t:0,x:0,y:0,n:0},moveAcc=[0,0],moveTimer=null;
+function moveFlush(){if(moveAcc[0]||moveAcc[1]){send({type:'moveby',dx:Math.round(moveAcc[0]*10)/10,dy:Math.round(moveAcc[1]*10)/10});moveAcc=[0,0]}moveTimer=null}
+function queueMove(dx,dy){moveAcc[0]+=dx;moveAcc[1]+=dy;if(!moveTimer)moveTimer=setTimeout(moveFlush,35)}
+let dragMoveTimer=null,dragTarget=null;
+function queueDragTo(rx,ry){dragTarget=[rx,ry];if(!dragMoveTimer)dragMoveTimer=setTimeout(()=>{send({type:'move',x:dragTarget[0],y:dragTarget[1]});dragMoveTimer=null},35)}
+
+/* smooth scrolling with trackpad phases + momentum after lift */
+const SC={acc:[0,0],timer:null,phase:null,vel:[],mom:null};
+function scrollFlush(){const [dx,dy]=SC.acc;SC.acc=[0,0];SC.timer=null;
+  if(!dx&&!dy&&SC.phase!=='begin')return;
+  send({type:'scroll',dx:Math.round(dx),dy:Math.round(dy),phase:SC.phase});SC.phase='change';}
+function scrollStart(){stopMomentum();SC.phase='begin';SC.vel=[];SC.acc=[0,0]}
+function scrollBy(dx,dy){const k=2/V.s;SC.acc[0]+=dx*k;SC.acc[1]+=dy*k;const t=performance.now();
+  SC.vel.push([t,dx*k,dy*k]);while(SC.vel.length&&t-SC.vel[0][0]>100)SC.vel.shift();
+  if(!SC.timer)SC.timer=setTimeout(scrollFlush,40)}
+function scrollEnd(momentum=true){clearTimeout(SC.timer);scrollFlush();send({type:'scroll',dx:0,dy:0,phase:'end'});SC.phase=null;
+  if(!momentum||SC.vel.length<2)return;
+  const span=Math.max(16,SC.vel[SC.vel.length-1][0]-SC.vel[0][0]);let vx=0,vy=0;SC.vel.forEach(v=>{vx+=v[1];vy+=v[2]});
+  vx/=span;vy/=span; // px per ms
+  if(Math.hypot(vx,vy)<0.3)return;
+  let first=true;
+  SC.mom=setInterval(()=>{vx*=0.86;vy*=0.86;const dx=vx*50,dy=vy*50;
+    if(Math.hypot(dx,dy)<2){stopMomentum();return}
+    send({type:'scroll',dx:Math.round(dx),dy:Math.round(dy),phase:first?'mbegin':'mchange'});first=false},50);}
+function stopMomentum(){if(SC.mom){clearInterval(SC.mom);SC.mom=null;send({type:'scroll',dx:0,dy:0,phase:'mend'})}}
+
+const pts=new Map();
+const centroid=()=>{let x=0,y=0;pts.forEach(p=>{x+=p.x;y+=p.y});return[x/pts.size,y/pts.size]};
+const spread=()=>{const [cx,cy]=centroid();let s=0;pts.forEach(p=>s+=Math.hypot(p.x-cx,p.y-cy));return s/pts.size};
+const K=(key,...mods)=>({type:'key',key,mods}), SY=name=>({type:'system',name});
+/* Same defaults as a Mac trackpad */
+const MULTI={ // [label, action]
+  '3tap':['Look up',K('d','ctrl','cmd')],
+  '3up':['Mission Control',SY('missioncontrol')],'3down':['App windows',SY('appexpose')],
+  '3left':['Next Space',K('right','ctrl')],'3right':['Previous Space',K('left','ctrl')],
+  '4tap':['Spotlight',K('space','cmd')],
+  '4up':['Mission Control',SY('missioncontrol')],'4down':['App windows',SY('appexpose')],
+  '4left':['Next app',K('tab','cmd')],'4right':['Previous app',K('tab','cmd','shift')],
+  '4pinch':['Apps',SY('launchpad')],'4spread':['Show desktop',SY('showdesktop')],
+  '5tap':['Screenshot tool',K('5','cmd','shift')]};
+function multiGesture(g){const n=Math.min(g.n,5),dx=g.cx-g.sx,dy=g.cy-g.sy,dist=Math.hypot(dx,dy),ratio=g.sp1/g.sp0;
+  let dir=null;
+  if(n>=4&&ratio<0.65)dir='pinch';else if(n>=4&&ratio>1.5)dir='spread';
+  else if(dist<30){if(Date.now()-g.t<600)dir='tap'}
+  else if(dist>50)dir=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+  const m=dir&&(MULTI[n+dir]||MULTI[(n==5?4:n)+dir]);if(!m)return;send(m[1]);hint(n+'-finger '+dir+' · '+m[0]);buzz(20);}
+
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});stopMomentum();
+  if(pts.size==1){const now=Date.now();
+    g={kind:'one',sx:e.clientX,sy:e.clientY,lx:e.clientX,ly:e.clientY,lt:performance.now(),t:now,moved:false,drag:false,held:false,
+       tapDrag:S.mode=='pad'&&now-lastTap.t<300}; // tap, then touch-and-move = drag (like Mac "tap to drag")
+    g.timer=setTimeout(()=>{if(!g||g.moved)return;g.held=true;buzz(15);hint('Move to drag · release for right-click')},HOLD);}
+  else if(pts.size>=3){clearTimeout(g&&g.timer);if(g&&g.drag)send({type:'up'});if(g&&g.kind=='two'&&g.mode=='scroll')scrollEnd(false);
+    const c=centroid();if(!g||g.kind!='multi')g={kind:'multi',n:0,t:Date.now()};g.n=Math.max(g.n,pts.size);
+    g.sx=c[0];g.sy=c[1];g.cx=c[0];g.cy=c[1];g.sp0=g.sp1=spread()||1;}
+  else if(pts.size==2){clearTimeout(g&&g.timer);if(g&&g.drag)send({type:'up'});if(g&&g.kind=='one'&&g.moved&&!g.drag&&S.mode=='touch'&&V.s==1)scrollEnd(false);
+    const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),r=stage.getBoundingClientRect();
+    g={kind:'two',d,zd:d,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2,s:V.s,vx:V.x,vy:V.y,t:Date.now(),moved:false,
+       edge:Math.max(a.x,b.x)>r.right-28}}});
+
+stage.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)||!g)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(g.kind=='one'){const dx=e.clientX-g.lx,dy=e.clientY-g.ly,now=performance.now(),dt=Math.max(1,now-g.lt);
+    if(!g.moved&&Math.hypot(e.clientX-g.sx,e.clientY-g.sy)>MOVE){g.moved=true;clearTimeout(g.timer);
+      if(g.held||g.tapDrag){g.drag=true;buzz(10);
+        if(S.mode=='touch'){const [rx,ry]=rel(g.sx,g.sy);send({type:'down',x:rx,y:ry})}else{moveFlush();send({type:'down'})}}
+      else if(S.mode=='touch'&&V.s==1)scrollStart();}
+    if(g.moved){
+      if(S.mode=='pad'){ // pointer acceleration: faster finger = further, slow = precise
+        const v=Math.hypot(dx,dy)/dt,acc=Math.min(3.5,0.6+v*1.1),k=+S.speed*acc/V.s;queueMove(dx*k,dy*k)}
+      else if(g.drag){const [rx,ry]=rel(e.clientX,e.clientY);queueDragTo(rx,ry)}
+      else if(V.s>1){V.x+=dx;V.y+=dy;applyV()}
+      else scrollBy(-dx,-dy);}
+    g.lx=e.clientX;g.ly=e.clientY;g.lt=now;}
+  else if(g.kind=='multi'){const c=centroid();g.cx=c[0];g.cy=c[1];if(pts.size>=g.n)g.sp1=spread()||1}
+  else if(g.kind=='two'&&pts.size==2){const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+    if(!g.moved&&(Math.abs(d-g.d)>16||Math.hypot(cx-g.cx,cy-g.cy)>MOVE)){g.moved=true;
+      g.mode=Math.abs(d-g.d)>16?'zoom':'scroll';if(g.mode=='scroll'&&!g.edge)scrollStart();g.st=performance.now();g.sx=cx;g.sy=cy}
+    if(!g.moved)return;
+    if(g.mode=='zoom'){
+      if(S.mode=='touch'){const r=stage.getBoundingClientRect(),ns=Math.min(5,Math.max(1,g.s*d/g.d));
+        const ox=g.cx-r.left,oy=g.cy-r.top,bx=(r.width-wrap.offsetWidth)/2,by=(r.height-wrap.offsetHeight)/2;
+        V.x=ox-bx-(ox-bx-g.vx)*ns/g.s+(cx-g.cx);V.y=oy-by-(oy-by-g.vy)*ns/g.s+(cy-g.cy);V.s=ns;applyV();showCur()}
+      else{ // trackpad pinch = zoom in the Mac app
+        // zoom steps from the starting finger distance: wobble can't make it flip back and forth
+        const lvl=Math.round(Math.log(d/g.d)/Math.log(1.35));g.lvl=g.lvl||0;
+        while(g.lvl<lvl){send(K('=','cmd'));g.lvl++;hint('Zoom in')}while(g.lvl>lvl){send(K('-','cmd'));g.lvl--;hint('Zoom out')}}}
+    else if(!g.edge){scrollBy(-(cx-(g.px??g.cx)),-(cy-(g.py??g.cy)))}
+    g.px=cx;g.py=cy;g.ex=cx;g.ey=cy}});
+
+function end(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(!g)return;
+  if(g.kind=='one'){clearTimeout(g.timer);
+    if(g.drag){if(S.mode=='touch'&&dragTarget){send({type:'move',x:dragTarget[0],y:dragTarget[1]})}if(S.mode=='pad')moveFlush();send({type:'up'});dragTarget=null}
+    else if(g.moved){if(S.mode=='touch'&&V.s==1)scrollEnd(true)}
+    else{const now=Date.now(),[rx,ry]=rel(e.clientX,e.clientY);
+      const near=Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<(S.mode=='pad'?60:30);
+      const n=(now-lastTap.t<350&&near&&!g.held)?Math.min(3,lastTap.n+1):1; // double / triple click
+      const button=g.held?'right':'left';
+      if(S.mode=='touch'){send({type:'click',x:rx,y:ry,button,count:n});ripple(rx,ry)}else{send({type:'click',button,count:n});ripple(curPos[0],curPos[1])}
+      lastTap={t:now,x:e.clientX,y:e.clientY,n:button=='left'?n:0};}
+    g=null;}
+  else if(g.kind=='multi'){if(pts.size==0){multiGesture(g);g=null}}
+  else if(g.kind=='two'&&pts.size<=1&&!g.done){g.done=true;
+    const dx=(g.ex??g.cx)-(g.sx??g.cx),dy=(g.ey??g.cy)-(g.sy??g.cy),dur=performance.now()-(g.st||0);
+    if(!g.moved&&Date.now()-g.t<350){ // two-finger tap = right-click
+      if(S.mode=='pad'){send({type:'click',button:'right'})}else{const [rx,ry]=rel(g.cx,g.cy);send({type:'click',x:rx,y:ry,button:'right'})}buzz(15)}
+    else if(g.mode=='scroll'&&g.edge&&dx<-70){send(SY('notifications'));hint('Notification Center')}
+    else if(g.mode=='scroll'&&Math.abs(dx)>110&&Math.abs(dx)>2*Math.abs(dy)&&dur<350){ // quick sideways swipe = back / forward
+      scrollEnd(false);send(K(dx>0?'[':']','cmd'));hint(dx>0?'Back':'Forward');buzz(15)}
+    else if(g.mode=='scroll')scrollEnd(true);}
+  if(g&&g.kind=='two'&&pts.size==0)g=null}
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+stage.addEventListener('dblclick',e=>e.preventDefault());
+window.addEventListener('resize',()=>layout());
+
+/* ---------- modifiers & keys ---------- */
+const mods=new Set();let modLock=new Set();
+$$('.mod').forEach(b=>{let last=0;b.onclick=()=>{const m=b.dataset.mod,now=Date.now();
+  if(now-last<350){modLock.add(m);mods.add(m);b.style.outline='2px solid #fff'}
+  else if(mods.has(m)){mods.delete(m);modLock.delete(m);b.style.outline=''}else mods.add(m);
+  last=now;b.classList.toggle('on',mods.has(m));}});
+function useMods(){const m=[...mods];mods.forEach(x=>{if(!modLock.has(x))mods.delete(x)});
+  $$('.mod').forEach(b=>b.classList.toggle('on',mods.has(b.dataset.mod)));return m}
+function pressKey(k,extra=[]){send({type:'key',key:k,mods:[...new Set([...extra,...useMods()])]});buzz(5)}
+$$('[data-key]').forEach(b=>b.onclick=()=>pressKey(b.dataset.key));
+$$('[data-combo]').forEach(b=>b.onclick=()=>{const p=b.dataset.combo.split('+');pressKey(p.pop(),p)});
+$('#more').onclick=()=>$('#morePanel').classList.toggle('show');
+
+/* ---------- live keyboard ---------- */
+const kb=$('#kb');let prev='';let kbOpen=false;
+$('#kbBtn').onclick=()=>{if(kbOpen){kbOpen=false;kb.blur()}else{kb.value='';prev='';kbOpen=true;kb.focus()}
+  $('#kbBtn').style.background=kbOpen?'var(--acc)':'';layout();setTimeout(layout,350)};
+kb.addEventListener('focus',()=>{kbOpen=true;$('#kbBtn').style.background='var(--acc)';layout();setTimeout(layout,350)});
+kb.addEventListener('blur',()=>{kbOpen=false;$('#kbBtn').style.background='';layout();setTimeout(layout,350)});
+// keep the hidden input focused when tapping keys, so the phone keyboard doesn't close
+document.querySelector('footer').addEventListener('pointerdown',e=>{if(kbOpen&&e.target.closest('button'))e.preventDefault()});
+let composing=false;
+kb.addEventListener('compositionstart',()=>composing=true);
+kb.addEventListener('compositionend',()=>{composing=false;diff()});
+kb.addEventListener('input',()=>{if(!composing)diff()});
+function diff(){const v=kb.value;let i=0;while(i<prev.length&&i<v.length&&prev[i]==v[i])i++;
+  const del=prev.length-i,add=v.slice(i);
+  for(let n=0;n<del;n++)send({type:'key',key:'delete'});
+  if(add){if(mods.size&&add.length==1&&/^[a-z0-9`\-=\[\]\\;',.\/ ]$/i.test(add)){pressKey(add==' '?'space':add.toLowerCase())}
+    else{const parts=add.split('\n');parts.forEach((p,j)=>{if(p)send({type:'text',text:p});if(j<parts.length-1)send({type:'key',key:'return'})})}}
+  prev=v;if(v.length>300||v.endsWith('\n')){kb.value='';prev=''}}
+kb.addEventListener('keydown',e=>{const map={Backspace:'delete',Enter:'return',Tab:'tab',Escape:'esc',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
+  if(e.key=='Backspace'&&kb.value==''){e.preventDefault();pressKey('delete')}
+  else if(e.key=='Enter'){e.preventDefault();pressKey('return');kb.value='';prev=''}
+  else if(map[e.key]&&e.key!='Backspace'){e.preventDefault();pressKey(map[e.key])}});
+
+/* ---------- settings ---------- */
+$('#setBtn').onclick=()=>$('#settings').classList.add('show');
+$('#macBtn').onclick=()=>$('#mac').classList.add('show');
+$('#close').onclick=()=>$('#settings').classList.remove('show');
+$$('.overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o||e.target.hasAttribute('data-close'))o.classList.remove('show')}));
+$$('[data-media]').forEach(b=>b.onclick=()=>{send({type:'media',key:b.dataset.media});buzz(5)});
+$$('[data-sys]').forEach(b=>b.onclick=()=>{send({type:'system',name:b.dataset.sys});buzz(5);hint(b.textContent)});
+$('#clipSet').onclick=()=>{send({type:'clipset',text:$('#clip').value});hint('Copied to Mac clipboard')};
+$('#clipType').onclick=()=>{if($('#clip').value)send({type:'text',text:$('#clip').value})};
+$('#clipGet').onclick=async()=>{try{const r=await req('/clip?t='+T);const t=await r.text();$('#clip').value=t;
+  try{await navigator.clipboard.writeText(t);hint('Mac clipboard copied to phone')}catch(e){hint('Mac clipboard shown below')}}catch(e){hint('Could not reach Mac')}};
+$('#openGo').onclick=()=>{const v=$('#openT').value.trim();if(v){send({type:'open',target:v});hint('Opening '+v);$('#openT').value=''}};
+$('#refresh').onclick=()=>{hash='';pull()};
+$('#bulkGo').onclick=()=>{const v=$('#bulk').value;if(v){send({type:'text',text:v});$('#bulk').value='';hint('Text sent')}};
+
+layout();pull();hint('Tap to click · hold for right-click · pinch to zoom');
+</script>
+</body></html>

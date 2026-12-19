@@ -1,0 +1,18 @@
+# Secret access token (generated on first run) - never commit
+.token
+
+# Runtime logs
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+
+server.log
